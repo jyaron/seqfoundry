@@ -124,9 +124,9 @@
   .fstart.fend { box-shadow: inset 2px 0 0 rgba(15,23,42,0.62), inset -2px 0 0 rgba(15,23,42,0.62); }
 
   /* fixed-height selection bar: it must never resize during a drag */
-  #selBar { margin-bottom: 10px; }
+  #selBar { margin-bottom: 7px; }
   .selbar { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 7px;
-    padding: 7px 11px; height: 62px; overflow: hidden; color: var(--accent-deep);
+    padding: 5px 10px; height: 44px; overflow: hidden; color: var(--accent-deep);
     font-size: 0.85rem; }
   .selbar.empty { color: var(--muted); background: #f8fafc; border-color: var(--border);
     display: flex; align-items: center; }
@@ -261,8 +261,19 @@
   .tab { padding: 10px 15px; }
 
   .mapcard { flex: 0 0 auto; margin: 0; border-radius: 0; border-left: none; border-right: none;
-             border-top: none; max-height: 52vh; overflow-y: auto; padding: 12px 16px; }
-  .mapcard .row { margin: 7px 0; }
+             border-top: none; padding: 10px 16px 0; display: flex; flex-direction: column;
+             height: clamp(330px, 46vh, 680px); min-height: 150px; max-height: 82vh;
+             overflow: hidden; resize: vertical; }
+  .mapcard > * { flex: 0 0 auto; }
+  /* min-height 0 is what lets a flex child shrink below its content and scroll */
+  .mapcard #maphost { flex: 1 1 auto; min-height: 0; overflow: auto; margin-bottom: 8px; }
+  body.mapfold .mapcard { height: auto; min-height: 0; resize: none; }
+  /* Expanded: the map takes the whole frame below the tabs. The sequence rows
+     are wide and shallow, so height at full width is what this content wants;
+     putting the work area beside it would cost columns instead. */
+  body.mapmax .mapcard { height: auto; flex: 1 1 auto; max-height: none; resize: none; }
+  body.mapmax #work { display: none; }
+  .mapcard .row { margin: 4px 0; }
   .mapcard .io-head { margin-bottom: 8px; }
   #mapOpts[hidden] { display: none; }
   .mapcard[hidden] { display: none; }
@@ -337,6 +348,7 @@
     <div class="io-head">
       <h2 class="ch">Map</h2>
       <div class="btns">
+        <button class="small secondary" id="bMapMax">Expand</button>
         <button class="small secondary" id="bMapOpts">Options</button>
         <button class="small secondary" id="bMapFold">Hide map</button>
         <button class="small" id="bCopyNuc">Copy nucleotides</button>
@@ -363,7 +375,7 @@
         <option value="3">Three-letter residues (Met, Ter)</option>
       </select>
       <span class="inline-hint">width</span>
-      <select id="width"><option>60</option><option selected>90</option><option>120</option><option>150</option></select>
+      <select id="width"><option value="fit" selected>Fit</option><option>60</option><option>90</option><option>120</option><option>150</option></select>
     </div>
 
     <div class="row">
@@ -379,6 +391,13 @@
     </div>
 
         <div id="mapOpts" hidden>
+      <div class="legend">
+      <span class="k"><i class="o0"></i><i class="o1"></i><i class="o2"></i> each ORF has its own colour, matching its row in the table</span>
+      <span class="k"><i class="f0"></i><i class="f1"></i><i class="f2"></i> each identified part has its own colour, ruled at both ends</span>
+      <span class="k"><i style="background:#1d4ed8"></i> selection</span>
+      <span class="k"><i style="background:var(--hl-stop)"></i> stop codon</span>
+      <span class="k">drag across the nucleotides, or across any residue row, to select; a residue drag snaps to whole codons</span>
+    </div>
 <div class="row">
       <span class="label">Show</span>
       <label class="chk"><input type="checkbox" id="hlOrf" checked> highlight the active ORF</label>
@@ -410,13 +429,7 @@
 
     <div id="selBar"></div>
     <div class="maphost" id="maphost"><div class="map" id="map"></div></div>
-    <div class="legend">
-      <span class="k"><i class="o0"></i><i class="o1"></i><i class="o2"></i> each ORF has its own colour, matching its row in the table</span>
-      <span class="k"><i class="f0"></i><i class="f1"></i><i class="f2"></i> each identified part has its own colour, ruled at both ends</span>
-      <span class="k"><i style="background:#1d4ed8"></i> selection</span>
-      <span class="k"><i style="background:var(--hl-stop)"></i> stop codon</span>
-      <span class="k">drag across the nucleotides, or across any residue row, to select; a residue drag snaps to whole codons</span>
-    </div>
+    
   </div>
 
 
@@ -3989,9 +4002,25 @@ function featureLabelTrack(L, width) {
   return cells.join("");
 }
 
+/* Columns that fill the map host. The map is codon-aligned, so the count has
+   to stay a multiple of three or the residue tracks stop lining up with the
+   nucleotides. */
+function fitColumns() {
+  var host = byId("maphost"), gut = 6 + String(S.seq.length || 1).length + 2;
+  /* A host with no width cannot be measured: that is a hidden panel, or a
+     document environment with no layout at all. Fall back to the fixed
+     default rather than to a meaninglessly narrow map. */
+  if (!host || !S.charW || !host.clientWidth) return 90;
+  var avail = host.clientWidth - (gut * S.charW) - 34;
+  var cols = Math.floor(avail / S.charW / 3) * 3;
+  if (!isFinite(cols) || cols < 30) return 90;
+  return Math.min(300, cols);
+}
+
 function renderMap() {
   var seq = S.seq, L = seq.length, view = byId("view").value;
-  var width = parseInt(byId("width").value, 10) || 90;
+  var wsel = byId("width").value;
+  var width = wsel === "fit" ? fitColumns() : (parseInt(wsel, 10) || 90);
   var mode = byId("aamode").value;
   var frames = view === "nuc" ? [] : shownFrames();
   if (view === "frames") frames = shownFrames();
@@ -6679,11 +6708,13 @@ function showStart() {
   renderRecent();
 }
 function showWork() {
+  var wasHidden = byId("work") && byId("work").hidden;
   document.body.classList.add("app-mode");
   if (byId("startScreen")) byId("startScreen").hidden = true;
   if (byId("work")) byId("work").hidden = false;
   if (byId("mapPanel")) byId("mapPanel").hidden = false;
   if (byId("tabbar")) byId("tabbar").hidden = false;
+  if (wasHidden) refitMap();
 }
 /* The start screen belongs to a fresh page and to File > New. Once a document
    is open the frame stays, because deleting the text to paste something else
@@ -6762,11 +6793,33 @@ function fileCommand(cmd) {
   if (cmd === "ex2") { if (confirmDiscard()) { loadExample(example2(), "Example: raw read"); } return; }
 }
 
+/* The column count depends on the host's width, so anything that changes it
+   has to re-render: the window resizing, the panel being dragged, and the
+   first render after the start screen gives way, which happens while the host
+   is still hidden and therefore has no width to measure. */
+var refitTimer = null;
+function refitMap() {
+  if (!S.seq) return;
+  if (refitTimer) window.clearTimeout(refitTimer);
+  refitTimer = window.setTimeout(function () {
+    measureChar();
+    renderMap();
+  }, 60);
+}
+
 function setMapFold(on) {
   document.body.classList.toggle("mapfold", !!on);
   if (byId("bMapFold")) byId("bMapFold").textContent = on ? "Show map" : "Hide map";
   try { localStorage.setItem("sf.mapfold", on ? "1" : "0"); } catch (e) { /* ignore */ }
 }
+function setMapMax(on) {
+  document.body.classList.toggle("mapmax", !!on);
+  if (on) setMapFold(false);
+  if (byId("bMapMax")) byId("bMapMax").textContent = on ? "Collapse" : "Expand";
+  try { localStorage.setItem("sf.mapmax", on ? "1" : "0"); } catch (e) { /* ignore */ }
+  refitMap();
+}
+
 function setMapOpts(on) {
   var el = byId("mapOpts");
   if (!el) return;
@@ -6851,9 +6904,13 @@ function setupShell() {
   if (byId("bMapOpts")) byId("bMapOpts").addEventListener("click", function () {
     setMapOpts(byId("mapOpts").hidden);
   });
+  if (byId("bMapMax")) byId("bMapMax").addEventListener("click", function () {
+    setMapMax(!document.body.classList.contains("mapmax"));
+  });
   try {
     if (localStorage.getItem("sf.mapfold") === "1") setMapFold(true);
     if (localStorage.getItem("sf.mapopts") === "1") setMapOpts(true);
+    if (localStorage.getItem("sf.mapmax") === "1") setMapMax(true);
   } catch (err) { /* ignore */ }
 
   /* anything the user types into the document marks it edited */
@@ -6868,6 +6925,11 @@ function setupShell() {
     e.returnValue = "";
   });
 
+  window.addEventListener("resize", refitMap);
+  if (window.ResizeObserver && byId("mapPanel")) {
+    new ResizeObserver(refitMap).observe(byId("mapPanel"));
+  }
+
   renderDoc();
   renderRecent();
 }
@@ -6880,6 +6942,7 @@ function tabCards() {
   return Array.prototype.slice.call(document.querySelectorAll(".card[data-tab]"));
 }
 function showTab(name) {
+  if (document.body.classList.contains("mapmax")) setMapMax(false);
   tabCards().forEach(function (c) { c.hidden = c.getAttribute("data-tab") !== name; });
   Array.prototype.slice.call(document.querySelectorAll("#tabbar .tab")).forEach(function (b) {
     var on = b.getAttribute("data-for") === name;
@@ -6892,6 +6955,8 @@ function showTab(name) {
 /* Bring whatever holds an element into view, so a button elsewhere can send the
    user to a card without them hunting for the tab it lives on. */
 function revealElement(el) {
+  if (document.body.classList.contains("mapmax") && byId("work") && byId("work").contains(el))
+    setMapMax(false);
   var opts = byId("mapOpts");
   if (opts && opts.hidden && opts.contains(el)) setMapOpts(true);
   if (document.body.classList.contains("mapfold") && byId("mapPanel") &&
