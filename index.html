@@ -268,6 +268,8 @@
   /* min-height 0 is what lets a flex child shrink below its content and scroll */
   .mapcard #maphost { flex: 1 1 auto; min-height: 0; overflow: auto; margin-bottom: 8px; }
   body.mapfold .mapcard { height: auto; min-height: 0; resize: none; }
+  /* Expand and Options say nothing when there is no map on screen */
+  body.mapfold #bMapMax, body.mapfold #bMapOpts { display: none; }
   /* Expanded: the map takes the whole frame below the tabs. The sequence rows
      are wide and shallow, so height at full width is what this content wants;
      putting the work area beside it would cost columns instead. */
@@ -4032,7 +4034,12 @@ function renderMap() {
   var fTracks = frames.map(function (fr) {
     return { fr: fr, s: TR.frameTrack(seq, fr, S.tid, mode), cls: frameClasses(L, fr, mode) };
   });
-  var ruler = TR.rulerTrack(0, L, 10);
+  /* The ruler is built per block, not sliced out of one built across the whole
+     sequence. A label is right-aligned on its tick, so a global ruler cut at a
+     block boundary leaves half a number at the end of one row and the other
+     half at the start of the next: 1200 printed as "1" then "200". Built per
+     block, a label that will not fit is dropped instead, and the row's own
+     start coordinate in the gutter says where the block begins. */
   var activeKey = null;
   if (S.activeOrf >= 0) {
     var ao = S.orfs[S.activeOrf];
@@ -4044,7 +4051,7 @@ function renderMap() {
     var a = i, b = Math.min(L, i + width);
     html.push('<div class="mblock">');
     html.push('<div class="mrow ruler" data-col0="' + a + '"><span class="gut">' + pad("", gw) +
-              '</span><span class="trk">' + esc(ruler.slice(a, b)) + "</span></div>");
+              '</span><span class="trk">' + esc(TR.rulerTrack(a, b - a, 10)) + "</span></div>");
     if (view !== "frames") {
       html.push('<div class="mrow nuc" data-col0="' + a + '"><span class="gut">' +
                 pad(String(a + 1), gw, true) + '</span><span class="trk">' +
@@ -4118,6 +4125,7 @@ function frameOfRow(row) {
 /* Select whole codons for a residue range of a frame. */
 function selectResidues(fr, r0, r1) {
   var cols = TR.residueToCols(S.seq.length, fr, Math.min(r0, r1), Math.max(r0, r1) + 1);
+  ensureMapVisible();
   S.sel = { a: Math.max(0, cols[0]), b: Math.min(S.seq.length, cols[1]) };
   S.selFrame = fr;
 }
@@ -4128,6 +4136,7 @@ function mapMouseDown(e) {
   if (!row) return;
   if (row.classList.contains("nuc")) {
     dragging = { kind: "nuc", anchor: colFromEvent(e, row) };
+    ensureMapVisible();
     S.sel = { a: dragging.anchor, b: dragging.anchor + 1 };
     S.selFrame = null;
     renderMap(); renderSelBar(); renderMutCtx();
@@ -4170,6 +4179,7 @@ function mapMouseMove(e) {
     if (!nrow) return;
     var col = colFromEvent(e, nrow);
     var a = Math.min(dragging.anchor, col), b = Math.max(dragging.anchor, col) + 1;
+    ensureMapVisible();
     S.sel = { a: a, b: Math.min(S.seq.length, b) };
   }
   if (dragFrame) return;
@@ -5388,6 +5398,7 @@ function doFind(step) {
   S.find.at = (S.find.at + (step || 1) + S.find.hits.length) % S.find.hits.length;
   var hit = S.find.hits[S.find.at];
   info.textContent = (S.find.at + 1) + " of " + S.find.hits.length + " (" + hit.strand + " strand)";
+  ensureMapVisible();
   S.sel = { a: hit.start - 1, b: hit.end };
   S.selFrame = null;
   renderMap(); renderSelBar(); renderMutCtx();
@@ -5404,6 +5415,7 @@ function scrollToColumn(col) {
 function doGoto() {
   var p = parseInt(byId("gotoPos").value, 10);
   if (!p || p < 1 || p > S.seq.length) return;
+  ensureMapVisible();
   S.sel = { a: p - 1, b: Math.min(S.seq.length, p + 2) };
   S.selFrame = null;
   renderMap(); renderSelBar(); renderMutCtx();
@@ -5558,6 +5570,7 @@ function selectOrf(i) {
   S.feats = S.orfs[i].features;
   var o = S.orfs[i];
   showFramesFor(o);
+  ensureMapVisible();
   S.sel = { a: o.start - 1, b: o.end };
   S.selFrame = null;
   renderAll();
@@ -5747,7 +5760,7 @@ function init() {
     var t = e.target;
     if (!t || !t.dataset) return;
     if (t.dataset.copy) { doCopy(t.dataset.copy); return; }
-    if (t.id === "bSelAll") { S.sel = { a: 0, b: S.seq.length }; S.selFrame = null; renderMap(); renderSelBar(); renderMutCtx(); return; }
+    if (t.id === "bSelAll") { ensureMapVisible(); S.sel = { a: 0, b: S.seq.length }; S.selFrame = null; renderMap(); renderSelBar(); renderMutCtx(); return; }
     if (t.id === "bSelClear") { S.sel = null; S.selFrame = null; renderMap(); renderSelBar(); renderMutCtx(); return; }
     if (t.dataset.onuc !== undefined) { copyText(wrap60(S.orfs[+t.dataset.onuc].dna)); return; }
     if (t.dataset.oaa !== undefined) { copyText(wrap60(S.orfs[+t.dataset.oaa].protein)); return; }
@@ -5758,6 +5771,7 @@ function init() {
     }
     if (t.dataset.resel !== undefined) {
       var bits = String(t.dataset.resel).split("_");
+      ensureMapVisible();
       S.sel = { a: +bits[0] - 1, b: +bits[0] - 1 + (+bits[1]) };
       S.selFrame = null;
       renderMap(); renderSelBar(); renderMutCtx();
@@ -5766,6 +5780,7 @@ function init() {
     }
     if (t.dataset.gbsel !== undefined) {
       var f = S.gbFeatures[+t.dataset.gbsel];
+      ensureMapVisible();
       S.sel = { a: f.start - 1, b: f.end };
       S.selFrame = null;
       renderMap(); renderSelBar(); renderMutCtx();
@@ -5774,6 +5789,7 @@ function init() {
     }
     if (t.dataset.dsel !== undefined) {
       var d = S.dna[+t.dataset.dsel];
+      ensureMapVisible();
       S.sel = { a: d.start - 1, b: d.end };
       S.selFrame = null;
       renderMap(); renderSelBar(); renderMutCtx(); return;
@@ -5796,6 +5812,7 @@ function featureCols(f) {
 function selectFeature(i) {
   var f = S.feats[i], c = featureCols(f);
   if (!c) return;
+  ensureMapVisible();
   S.sel = { a: c.a, b: c.b };
   S.selFrame = null;
   renderMap(); renderSelBar(); renderMutCtx();
@@ -6807,10 +6824,33 @@ function refitMap() {
   }, 60);
 }
 
-function setMapFold(on) {
+/* The map is the content of the Sequence tab and a reference everywhere else.
+   Keeping it on screen while someone reads a restriction table costs half the
+   window to show them something they are not using, so each tab remembers
+   whether it wants the map, and only Sequence wants it by default. Anything
+   that puts a selection on the map brings it back by itself. */
+var MAP_DEFAULT_SHOWN = { seq: true, construct: false, analyse: false, design: false, library: false };
+
+function foldKey(tab) { return "sf.mapfold." + (tab || S.tab || "seq"); }
+
+function setMapFold(on, remember) {
   document.body.classList.toggle("mapfold", !!on);
   if (byId("bMapFold")) byId("bMapFold").textContent = on ? "Show map" : "Hide map";
-  try { localStorage.setItem("sf.mapfold", on ? "1" : "0"); } catch (e) { /* ignore */ }
+  if (remember === false) return;
+  try { localStorage.setItem(foldKey(), on ? "1" : "0"); } catch (e) { /* ignore */ }
+}
+
+/* what this tab last wanted, or what it wants by default */
+function applyMapForTab(tab) {
+  var stored = null;
+  try { stored = localStorage.getItem(foldKey(tab)); } catch (e) { stored = null; }
+  var fold = stored === null ? !MAP_DEFAULT_SHOWN[tab] : stored === "1";
+  setMapFold(fold, false);
+}
+
+/* a selection is only visible on the map, so showing one has to show the map */
+function ensureMapVisible() {
+  if (document.body.classList.contains("mapfold")) setMapFold(false);
 }
 function setMapMax(on) {
   document.body.classList.toggle("mapmax", !!on);
@@ -6899,7 +6939,8 @@ function setupShell() {
   /* the map panel folds away, and its settings hide, so the map itself keeps
      the height of the panel */
   if (byId("bMapFold")) byId("bMapFold").addEventListener("click", function () {
-    setMapFold(!document.body.classList.contains("mapfold"));
+    setMapFold(!document.body.classList.contains("mapfold"), true);
+    refitMap();
   });
   if (byId("bMapOpts")) byId("bMapOpts").addEventListener("click", function () {
     setMapOpts(byId("mapOpts").hidden);
@@ -6908,7 +6949,6 @@ function setupShell() {
     setMapMax(!document.body.classList.contains("mapmax"));
   });
   try {
-    if (localStorage.getItem("sf.mapfold") === "1") setMapFold(true);
     if (localStorage.getItem("sf.mapopts") === "1") setMapOpts(true);
     if (localStorage.getItem("sf.mapmax") === "1") setMapMax(true);
   } catch (err) { /* ignore */ }
@@ -6943,6 +6983,7 @@ function tabCards() {
 }
 function showTab(name) {
   if (document.body.classList.contains("mapmax")) setMapMax(false);
+  applyMapForTab(name);
   tabCards().forEach(function (c) { c.hidden = c.getAttribute("data-tab") !== name; });
   Array.prototype.slice.call(document.querySelectorAll("#tabbar .tab")).forEach(function (b) {
     var on = b.getAttribute("data-for") === name;
