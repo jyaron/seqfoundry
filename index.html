@@ -126,14 +126,15 @@
   /* fixed-height selection bar: it must never resize during a drag */
   #selBar { margin-bottom: 7px; }
   .selbar { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 7px;
-    padding: 5px 10px; height: 44px; overflow: hidden; color: var(--accent-deep);
+    padding: 4px 10px; height: 58px; overflow: hidden; color: var(--accent-deep);
+    line-height: 1.35;
     font-size: 0.85rem; }
   .selbar.empty { color: var(--muted); background: #f8fafc; border-color: var(--border);
     display: flex; align-items: center; }
   .selline { display: flex; gap: 10px; align-items: center; white-space: nowrap;
     overflow: hidden; height: 24px; }
   .selline .btns { flex-wrap: nowrap; }
-  .selprev { font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; display: block; }
+  .selprev { font-size: 0.74rem; overflow: hidden; text-overflow: ellipsis; display: block; }
   /* what a drag selects: everything else is made unselectable so a copied run
      is one clean track and never picks up a position number or a residue */
   .map .gut { -webkit-user-select: none; user-select: none; }
@@ -5449,6 +5450,11 @@ function renderRefs(used) {
     keys.filter(function (k) { return usedSet[k]; }).forEach(function (k) { h += "<li>" + refEntry(all[k]) + "</li>"; });
     h += "</ol>";
   }
+  /* The full list runs to about 2,800 pixels and sits under every tab. What a
+     reader wants is the handful their own construct used, which is above.
+     The rest is an appendix and collapses. */
+  h += '<details class="refall"><summary>All primary references, protocols and databases (' +
+    (keys.length + TR.REFS.sources.length) + ")</summary>";
   h += "<h3>All primary references</h3><ol>";
   keys.forEach(function (k) { h += "<li>" + refEntry(all[k]) + "</li>"; });
   h += "</ol>";
@@ -5457,7 +5463,7 @@ function renderRefs(used) {
     h += "<li>" + esc(s.pub) + ". <a href=\"" + encodeURI(s.url) + "\">" + esc(s.label) + "</a>. " +
       esc(s.note) + "</li>";
   });
-  h += "</ol>";
+  h += "</ol></details>";
   box.innerHTML = h;
 }
 
